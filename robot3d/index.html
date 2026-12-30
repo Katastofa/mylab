@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Пожарный робот S21</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-bleed 3D stage, a credit plate pinned top-left, spec card top-right, control strip along the bottom. */
+:root {
+  --bg: #efe9e7;
+  --stage: #e7e0dd;
+  --fg: #1c1516;
+  --muted: #6d6061;
+  --line: #d3c8c6;
+  --plate: #fbf8f7;
+  --accent: #c4161c;
+  --on-accent: #ffffff;
+  --font-display: "Russo One", "Arial Black", Impact, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151112; --stage: #1b1617; --fg: #f3ecec; --muted: #a8999a;
+    --line: #3a2f30; --plate: #221c1d; --accent: #e3262d; --on-accent: #ffffff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151112; --stage: #1b1617; --fg: #f3ecec; --muted: #a8999a;
+  --line: #3a2f30; --plate: #221c1d; --accent: #e3262d; --on-accent: #ffffff;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 var(--font-body);
+  overflow: hidden;
+}
+.app { position: relative; height: 100%; }
+#stage { position: absolute; inset: 0; background: var(--stage); }
+#stage canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+
+.plate {
+  position: absolute; top: 16px; left: 16px; max-width: min(360px, calc(100% - 32px));
+  background: var(--plate); border: 1px solid var(--line); border-left: 6px solid var(--accent);
+  padding: 12px 14px; display: grid; gap: 4px;
+}
+.eyebrow { font: 500 11px/1.2 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font: 400 26px/1.05 var(--font-display); letter-spacing: .01em; text-wrap: balance; }
+h1 .num { color: var(--accent); }
+.credit { margin: 0; color: var(--muted); }
+.credit b { color: var(--fg); font-weight: 600; }
+
+.specs {
+  position: absolute; top: 16px; right: 16px; width: 220px;
+  background: var(--plate); border: 1px solid var(--line); padding: 10px 12px;
+  font: 12px/1.5 var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.specs dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.specs dt { color: var(--muted); }
+.specs dd { margin: 0; text-align: right; }
+.swatches { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sw { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: center; }
+.sw i { width: 14px; height: 14px; border: 1px solid var(--line); }
+
+.bar {
+  position: absolute; left: 16px; right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.group { display: flex; flex-wrap: wrap; gap: 6px; }
+.sep { width: 1px; height: 26px; background: var(--line); }
+button {
+  font: 500 12px/1 var(--font-mono); letter-spacing: .04em;
+  padding: 9px 12px; border: 1px solid var(--line); background: var(--plate); color: var(--fg);
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.dl { border-color: var(--fg); }
+.hint { font: 11px/1.3 var(--font-mono); color: var(--muted); margin-left: auto; }
+
+@media (max-width: 720px) {
+  .specs { display: none; }
+  h1 { font-size: 21px; }
+  .hint { display: none; }
+  .sep { display: none; }
+}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="app">
+  <div id="stage" aria-label="3D-модель пожарного робота, вращается мышью или пальцем"></div>
+
+  <header class="plate">
+    <span class="eyebrow">Гусеничная платформа · 3D</span>
+    <h1>Пожарный робот <span class="num">S21</span></h1>
+    <p class="credit">Авторы — <b>пиры School 21 Tashkent</b></p>
+  </header>
+
+  <aside class="specs" aria-label="Характеристики модели">
+    <dl>
+      <dt>Длина</dt><dd>≈ 1,40 м</dd>
+      <dt>Ширина</dt><dd>≈ 1,24 м</dd>
+      <dt>Высота</dt><dd>≈ 0,49 м</dd>
+      <dt>Катки</dt><dd>4 × 2 на борт</dd>
+      <dt>Номер</dt><dd>101</dd>
+    </dl>
+    <div class="swatches">
+      <div class="sw"><i style="background:#c4161c"></i><span>RAL 3000 корпус</span></div>
+      <div class="sw"><i style="background:#141414"></i><span>RAL 9005 ходовая</span></div>
+      <div class="sw"><i style="background:#f3f3f0"></i><span>RAL 9016 разметка</span></div>
+    </div>
+  </aside>
+
+  <nav class="bar" aria-label="Управление видом">
+    <div class="group" role="group" aria-label="Ракурс">
+      <button id="v-iso" type="button" data-view="iso">3/4</button>
+      <button id="v-top" type="button" data-view="top">Сверху</button>
+      <button id="v-side" type="button" data-view="side">Сбоку</button>
+      <button id="v-front" type="button" data-view="front">Спереди</button>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+    <div class="group" role="group" aria-label="Режимы">
+      <button id="t-rotate" type="button" aria-pressed="true">Вращение</button>
+      <button id="t-beacons" type="button" aria-pressed="true">Маячки</button>
+      <button id="t-drive" type="button" aria-pressed="false">Ход гусениц</button>
+      <button id="t-monitor" type="button" aria-pressed="false">Лафетный ствол</button>
+    </div>
+    <button id="dl" class="dl" type="button">Скачать .glb</button>
+    <span class="hint">Тяни — вращать · колесо — масштаб</span>
+  </nav>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
+const RED = 0xb3121a, BLACK = 0x141414, WHITE = 0xf3f3f0;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- renderer / scene ----------
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+const ENV = 0.35;
+
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
+camera.position.set(2.3, 1.45, 2.05);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.22, 0);
+controls.enableDamping = true;
+controls.minDistance = 1.0;
+controls.maxDistance = 6;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.autoRotate = !reduceMotion;
+controls.autoRotateSpeed = 0.8;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a2a28, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(2.5, 4, 1.8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 10 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xffe2d6, 0.8);
+rim.position.set(-3, 2, -2.5);
+scene.add(rim);
+
+const groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 64), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(6, 30, 0x000000, 0x000000);
+grid.material.transparent = true;
+grid.position.y = 0.001;
+scene.add(grid);
+
+function applyTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const stageCol = new THREE.Color(cs.getPropertyValue("--stage").trim() || "#e7e0dd");
+  const dark = stageCol.getHSL({}).l < 0.4;
+  scene.background = stageCol;
+  groundMat.color.copy(stageCol).offsetHSL(0, 0, dark ? 0.03 : -0.03);
+  grid.material.opacity = dark ? 0.14 : 0.1;
+  grid.material.color.set(dark ? 0xffffff : 0x000000);
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+// ---------- materials ----------
+const M = {
+  red: new THREE.MeshStandardMaterial({ color: RED, metalness: 0.3, roughness: 0.42, name: "RAL3000_red" }),
+  redFlat: new THREE.MeshStandardMaterial({ color: 0xa81217, metalness: 0.3, roughness: 0.5, name: "red_shade" }),
+  black: new THREE.MeshStandardMaterial({ color: BLACK, metalness: 0.35, roughness: 0.55, name: "RAL9005_black" }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, metalness: 0.0, roughness: 0.92, name: "rubber" }),
+  white: new THREE.MeshStandardMaterial({ color: WHITE, metalness: 0.1, roughness: 0.4, name: "RAL9016_white" }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xb8b8b8, metalness: 0.85, roughness: 0.3, name: "steel" }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x1b2630, metalness: 0.1, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.82, name: "glass" }),
+  lens: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.2, roughness: 0.2, name: "headlight" }),
+};
+for (const m of Object.values(M)) m.envMapIntensity = ENV;
+
+// ---------- canvas decals ----------
+function canvasTex(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+const css = (n) => "#" + new THREE.Color(n).getHexString();
+const DISPLAY = '"Russo One", "Arial Black", Impact, sans-serif';
+
+function checker(g, x, y, w, h, rows, a, b) {
+  const s = h / rows;
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i * s < w; i++) {
+      g.fillStyle = (i + r) % 2 ? a : b;
+      g.fillRect(x + i * s, y + r * s, s + 0.5, s + 0.5);
+    }
+}
+function decal(tex, w, h) {
+  return new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.45, metalness: 0.1, envMapIntensity: ENV, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+
+await Promise.race([
+  document.fonts.load('40px "Russo One"').catch(() => {}),
+  new Promise((r) => setTimeout(r, 2500)),
+]);
+
+// ---------- build robot ----------
+const robot = new THREE.Group();
+robot.name = "FireRobot_S21";
+scene.add(robot);
+
+function add(mesh, parent = robot) {
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+function box(w, h, d, mat, x, y, z, parent) {
+  const m = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), parent);
+  m.position.set(x, y, z);
+  return m;
+}
+
+// Hull: side profile extruded across the width (front = +x).
+const HALF_W = 0.28, DECK = 0.408;
+{
+  const s = new THREE.Shape();
+  s.moveTo(-0.6, 0.4); s.lineTo(0.6, 0.4); s.lineTo(0.6, 0.24);
+  s.lineTo(0.47, 0.1); s.lineTo(-0.5, 0.1); s.lineTo(-0.6, 0.2); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: HALF_W * 2 - 0.016, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
+  g.translate(0, 0, -HALF_W + 0.008);
+  add(new THREE.Mesh(g, M.red)).name = "hull";
+  // black lower glacis plate
+  const slope = Math.atan2(0.14, 0.13), n = new THREE.Vector2(Math.sin(slope), -Math.cos(slope));
+  const glacis = add(new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(0.13, 0.14), 0.006, HALF_W * 2 + 0.01), M.black));
+  glacis.rotation.z = slope;
+  glacis.position.set(0.535 + n.x * 0.011, 0.17 + n.y * 0.011, 0);
+}
+
+// Black side walls of the hull (visible between the tracks and under the fenders)
+{
+  const s = new THREE.Shape();
+  s.moveTo(-0.6, 0.4); s.lineTo(0.6, 0.4); s.lineTo(0.6, 0.24);
+  s.lineTo(0.47, 0.1); s.lineTo(-0.5, 0.1); s.lineTo(-0.6, 0.2); s.closePath();
+  const g = new THREE.ShapeGeometry(s);
+  const mat = M.black.clone();
+  mat.side = THREE.DoubleSide;
+  for (const side of [1, -1]) add(new THREE.Mesh(g, mat)).position.z = side * (HALF_W + 0.0015);
+}
+
+// Deck panels (layout as on the photos: 2 rear, 3 middle strips with hatch, 2 front).
+const panels = [
+  [-0.595, -0.285, -0.275, -0.003], [-0.595, -0.285, 0.003, 0.275],
+  [-0.28, 0.22, -0.275, -0.128], [-0.28, 0.22, 0.128, 0.275],
+  [-0.28, -0.175, -0.125, 0.125], [0.13, 0.22, -0.125, 0.125],
+  [0.225, 0.595, -0.275, -0.003], [0.225, 0.595, 0.003, 0.275],
+];
+const rivetPts = [];
+for (const [i, [x0, x1, z0, z1]] of panels.entries()) {
+  // middle band around the hatch is black, the rest red
+  box(x1 - x0, 0.01, z1 - z0, i >= 2 && i <= 5 ? M.black : M.red, (x0 + x1) / 2, DECK + 0.005, (z0 + z1) / 2);
+  const nx = Math.max(2, Math.round((x1 - x0) / 0.1)), nz = Math.max(2, Math.round((z1 - z0) / 0.1));
+  for (let i = 0; i <= nx; i++) for (const z of [z0 + 0.012, z1 - 0.012]) rivetPts.push([x0 + 0.012 + (x1 - x0 - 0.024) * i / nx, DECK + 0.011, z]);
+  for (let i = 1; i < nz; i++) for (const x of [x0 + 0.012, x1 - 0.012]) rivetPts.push([x, DECK + 0.011, z0 + 0.012 + (z1 - z0 - 0.024) * i / nz]);
+}
+// Inspection hatch: black frame + dark glass
+box(0.3, 0.016, 0.25, M.black, -0.022, DECK + 0.008, 0);
+box(0.25, 0.006, 0.2, M.glass, -0.022, DECK + 0.018, 0).castShadow = false;
+for (const [dx, dz] of [[-0.135, -0.11], [0.09, -0.11], [-0.135, 0.11], [0.09, 0.11]]) rivetPts.push([dx, DECK + 0.017, dz]);
+
+// Deck markings
+{
+  const w = 0.3, h = 0.54; // rear panels: big "101"
+  const tex = canvasTex(600, 1080, (g, W, H) => {
+    g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 2);
+    g.fillStyle = css(WHITE); g.font = `400 330px ${DISPLAY}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("101", 0, 10);
+    g.restore();
+  });
+  const p = add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), decal(tex)));
+  p.rotation.x = -Math.PI / 2; p.position.set(-0.44, DECK + 0.0105, 0); p.castShadow = false;
+}
+{
+  // front deck: white chevrons pointing forward + School 21 plate
+  const tex = canvasTex(740, 1080, (g, W, H) => {
+    g.fillStyle = css(WHITE);
+    for (let k = 0; k < 3; k++) {
+      const x = 470 - k * 150;
+      g.beginPath(); g.moveTo(x, 90); g.lineTo(x + 140, H / 2); g.lineTo(x, H - 90);
+      g.lineTo(x - 70, H - 90); g.lineTo(x + 70, H / 2); g.lineTo(x - 70, 90); g.closePath(); g.fill();
+    }
+  });
+  const p = add(new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.54), decal(tex)));
+  p.rotation.x = -Math.PI / 2; p.position.set(0.41, DECK + 0.0105, 0); p.castShadow = false;
+}
+{
+  // side strips beside hatch: "SCHOOL 21 · TASHKENT" readable from the right side
+  const make = (txt) => canvasTex(1000, 260, (g, W, H) => {
+    g.fillStyle = css(WHITE); g.fillRect(0, 0, 150, H);
+    g.fillStyle = css(BLACK); g.font = `400 150px ${DISPLAY}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("21", 75, H / 2 + 8);
+    g.fillStyle = css(WHITE); g.font = `400 72px ${DISPLAY}`; g.textAlign = "left";
+    g.fillText(txt, 180, H / 2 + 6, W - 200);
+  });
+  const a = add(new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.114), decal(make("SCHOOL TASHKENT"))));
+  a.rotation.x = -Math.PI / 2; a.position.set(-0.03, DECK + 0.0105, 0.2); a.castShadow = false;
+  const b = add(new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.114), decal(make("FIRE · RESCUE"))));
+  b.rotation.x = -Math.PI / 2; b.rotation.z = Math.PI; b.position.set(-0.03, DECK + 0.0105, -0.2); b.castShadow = false;
+}
+
+// Front face: headlights + nameplate; rear face: checker band
+{
+  const tex = canvasTex(1120, 320, (g, W, H) => {
+    g.fillStyle = css(WHITE); g.fillRect(250, 40, 620, 150);
+    g.fillStyle = css(RED); g.font = `400 92px ${DISPLAY}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("SCHOOL 21", W / 2, 120);
+    checker(g, 0, 250, W, 70, 2, css(WHITE), css(BLACK));
+  });
+  const p = add(new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.16), decal(tex)));
+  p.rotation.y = Math.PI / 2; p.position.set(0.6095, 0.32, 0); p.castShadow = false;
+  for (const z of [-0.2, 0.2]) {
+    const bez = add(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.02, 28), M.black));
+    bez.rotation.z = Math.PI / 2; bez.position.set(0.615, 0.345, z);
+    const l = add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.006, 28), M.lens));
+    l.rotation.z = Math.PI / 2; l.position.set(0.627, 0.345, z); l.castShadow = false;
+  }
+}
+{
+  const tex = canvasTex(1120, 400, (g, W, H) => {
+    checker(g, 0, 0, W, 120, 2, css(WHITE), css(RED));
+    g.fillStyle = css(WHITE); g.font = `400 170px ${DISPLAY}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("101", W / 2, 270);
+  });
+  const p = add(new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.2), decal(tex)));
+  p.rotation.y = -Math.PI / 2; p.position.set(-0.6095, 0.3, 0); p.castShadow = false;
+}
+
+// Fenders: wide sheet-metal wings over the tracks, ends bent down.
+const FZ_IN = 0.292, FZ_W = 0.33, FX = 0.7;
+function fenderY(x, w) {
+  const t = THREE.MathUtils.clamp((Math.abs(x) - 0.46) / (FX - 0.46), 0, 1);
+  const lip = w > 0.88 ? Math.pow((w - 0.88) / 0.12, 2) * 0.06 : 0;
+  return 0.428 - 0.03 * w - lip - 0.16 * Math.pow(t, 1.7);
+}
+const fenderTex = canvasTex(1400, 330, (g, W, H) => {
+  g.fillStyle = css(RED); g.fillRect(0, 0, W, H);
+  checker(g, 0, H - 64, W, 64, 2, css(WHITE), css(BLACK));
+  g.fillStyle = css(BLACK); g.fillRect(0, H - 76, W, 10);
+  g.fillRect(0, 0, W, 26); // black edge along the hull side
+  g.fillStyle = css(WHITE); g.textBaseline = "middle"; g.textAlign = "center";
+  g.font = `400 120px ${DISPLAY}`; g.fillText("101", W * 0.33, H * 0.4);
+  g.font = `400 62px ${DISPLAY}`; g.fillText("FIRE RESCUE", W * 0.64, H * 0.4);
+});
+const fenderMat = new THREE.MeshStandardMaterial({ map: fenderTex, metalness: 0.3, roughness: 0.42, side: THREE.DoubleSide, envMapIntensity: ENV, name: "fender" });
+for (const side of [1, -1]) {
+  const NU = 80, NV = 16, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+    const u = i / NU, v = j / NV, w = 1 - v;                  // v = 0 at the outer edge
+    const x = side > 0 ? -FX + 2 * FX * u : FX - 2 * FX * u;  // text reads from each side
+    pos.push(x, fenderY(x, w), side * (FZ_IN + FZ_W * w));
+    uv.push(u, v);
+  }
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+    const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1;
+    idx.push(a, b, d, a, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  if (g.attributes.normal.getY((NV / 2) * (NU + 1) + NU / 2) < 0) { g.index.array.reverse(); g.computeVertexNormals(); }
+  add(new THREE.Mesh(g, fenderMat)).name = side > 0 ? "fender_R" : "fender_L";
+  for (const w of [0.12, 0.7]) for (let k = 0; k < 5; k++) {
+    const x = -0.56 + k * 0.28;
+    rivetPts.push([x, fenderY(x, w) + 0.003, side * (FZ_IN + FZ_W * w)]);
+  }
+}
+
+// Rivets (instanced)
+{
+  const g = new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 10);
+  const im = new THREE.InstancedMesh(g, M.steel, rivetPts.length);
+  const m4 = new THREE.Matrix4();
+  rivetPts.forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p[0], p[1], p[2])));
+  im.name = "rivets";
+  add(im).castShadow = false;
+}
+
+// Bumper tubes
+function tube(points, r, mat) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal");
+  return add(new THREE.Mesh(new THREE.TubeGeometry(curve, 80, r, 14, false), mat));
+}
+tube([[0.6, 0.28, -0.26], [0.67, 0.28, -0.26], [0.7, 0.28, -0.22], [0.7, 0.28, 0.22], [0.67, 0.28, 0.26], [0.6, 0.28, 0.26]], 0.016, M.black).name = "bumper_front";
+tube([[-0.56, DECK, -0.24], [-0.62, 0.47, -0.24], [-0.665, 0.485, -0.2], [-0.665, 0.485, 0.2], [-0.62, 0.47, 0.24], [-0.56, DECK, 0.24]], 0.016, M.black).name = "handle_rear";
+for (const z of [-0.24, 0.24]) tube([[-0.61, 0.25, z], [-0.66, 0.26, z], [-0.665, 0.33, z], [-0.665, 0.46, z]], 0.012, M.black);
+
+// Undercarriage: tracks, road wheels, sprockets, bogies.
+const TRACK_Z = 0.4, PAD = 0.01;
+const wheelDefs = [
+  ...[-0.33, -0.11, 0.11, 0.33].map((x) => ({ x, y: 0.085, r: 0.065, kind: "road" })),
+  { x: 0.5, y: 0.2, r: 0.075, kind: "sprocket" },
+  { x: -0.5, y: 0.2, r: 0.07, kind: "idler" },
+];
+const spinners = [];
+function makeWheel(def, zc) {
+  const g = new THREE.Group();
+  g.position.set(def.x, def.y, zc);
+  for (const dz of [-0.036, 0.036]) {
+    const tyre = add(new THREE.Mesh(new THREE.CylinderGeometry(def.r, def.r, 0.042, 36), def.kind === "sprocket" ? M.black : M.rubber), g);
+    tyre.rotation.x = Math.PI / 2; tyre.position.z = dz;
+    const hub = add(new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.55, def.r * 0.55, 0.046, 24), M.steel), g);
+    hub.rotation.x = Math.PI / 2; hub.position.z = dz;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      const bolt = add(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.05, 6), M.black), g);
+      bolt.rotation.x = Math.PI / 2; bolt.position.set(Math.cos(a) * def.r * 0.33, Math.sin(a) * def.r * 0.33, dz);
+    }
+  }
+  if (def.kind === "sprocket") {
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const tooth = add(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.02, 0.03), M.black), g);
+      tooth.position.set(Math.cos(a) * (def.r + 0.004), Math.sin(a) * (def.r + 0.004), 0);
+      tooth.rotation.z = a;
+    }
+  }
+  const axle = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 12), M.steel), g);
+  axle.rotation.x = Math.PI / 2;
+  robot.add(g);
+  spinners.push({ g, r: def.r });
+}
+
+// Track path = convex hull of the wheel circles, offset by half the pad thickness.
+function trackLoop() {
+  const pts = [];
+  for (const d of wheelDefs) for (let k = 0; k < 64; k++) {
+    const a = (k / 64) * Math.PI * 2, R = d.r + PAD;
+    pts.push([d.x + Math.cos(a) * R, d.y + Math.sin(a) * R]);
+  }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of pts) { while (lo.length > 1 && cross(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.slice().reverse()) { while (hi.length > 1 && cross(hi.at(-2), hi.at(-1), p) <= 0) hi.pop(); hi.push(p); }
+  const hull = lo.slice(0, -1).concat(hi.slice(0, -1)); // counter-clockwise
+  const cum = [0];
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  return { hull, cum, len: cum.at(-1) };
+}
+const loop = trackLoop();
+function sampleLoop(s) {
+  s = ((s % loop.len) + loop.len) % loop.len;
+  let lo = 0, hi = loop.cum.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; loop.cum[m] <= s ? (lo = m) : (hi = m); }
+  const a = loop.hull[lo], b = loop.hull[(lo + 1) % loop.hull.length];
+  const t = (s - loop.cum[lo]) / (loop.cum[lo + 1] - loop.cum[lo] || 1);
+  return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+}
+const PAD_STEP = 0.036, PAD_N = Math.round(loop.len / PAD_STEP), padStep = loop.len / PAD_N;
+const tracks = [];
+{
+  const padGeo = new THREE.BoxGeometry(0.033, 0.018, 0.15);
+  const lugGeo = new THREE.BoxGeometry(0.01, 0.008, 0.15);
+  lugGeo.translate(0, -0.012, 0);
+  for (const side of [1, -1]) {
+    const pads = new THREE.InstancedMesh(padGeo, M.rubber, PAD_N);
+    const lugs = new THREE.InstancedMesh(lugGeo, M.rubber, PAD_N);
+    pads.name = lugs.name = side > 0 ? "track_R" : "track_L";
+    add(pads); add(lugs);
+    tracks.push({ pads, lugs, z: side * TRACK_Z });
+    for (const d of wheelDefs) makeWheel(d, side * TRACK_Z);
+    // bogie beam + two suspension brackets to the hull
+    box(0.78, 0.045, 0.026, M.black, 0, 0.13, side * TRACK_Z);
+    for (const x of [-0.2, 0.2]) {
+      box(0.06, 0.1, 0.026, M.black, x, 0.195, side * TRACK_Z);
+      box(0.07, 0.04, TRACK_Z - HALF_W, M.black, x, 0.23, side * (HALF_W + (TRACK_Z - HALF_W) / 2));
+      const pin = add(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.07, 12), M.steel));
+      pin.rotation.x = Math.PI / 2; pin.position.set(x, 0.2, side * TRACK_Z);
+    }
+    for (const x of [0.5, -0.5]) box(0.05, 0.05, TRACK_Z - HALF_W - 0.04, M.black, x, 0.2, side * (HALF_W + (TRACK_Z - HALF_W - 0.04) / 2));
+  }
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
+function layoutTracks(offset) {
+  for (const t of tracks) {
+    for (let i = 0; i < PAD_N; i++) {
+      const s = sampleLoop(i * padStep + offset);
+      _q.setFromEuler(_e.set(0, 0, s.ang));
+      _m.compose(_p.set(s.x, s.y, t.z), _q, _s);
+      t.pads.setMatrixAt(i, _m);
+      t.lugs.setMatrixAt(i, _m);
+    }
+    t.pads.instanceMatrix.needsUpdate = true;
+    t.lugs.instanceMatrix.needsUpdate = true;
+  }
+}
+layoutTracks(0);
+
+// Beacons on the rear corners
+const beacons = [];
+for (const z of [-0.2, 0.2]) {
+  const base = add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.02, 24), M.black));
+  base.position.set(-0.53, DECK + 0.02, z);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xff1010, emissiveIntensity: 1.5, transparent: true, opacity: 0.9, roughness: 0.2, name: "beacon" });
+  const dome = add(new THREE.Mesh(new THREE.SphereGeometry(0.028, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat));
+  dome.scale.y = 1.4; dome.position.set(-0.53, DECK + 0.03, z); dome.castShadow = false;
+  const light = new THREE.PointLight(0xff2020, 0, 1.2, 2);
+  light.position.set(-0.53, DECK + 0.07, z);
+  robot.add(light);
+  beacons.push({ mat, light, phase: z > 0 ? 0 : Math.PI });
+}
+
+// Optional water monitor (not on the real chassis — toggle to preview the firefighting kit)
+const monitor = new THREE.Group();
+monitor.name = "water_monitor";
+monitor.visible = false;
+robot.add(monitor);
+{
+  const base = add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.04, 32), M.black), monitor);
+  base.position.set(0.4, DECK + 0.03, 0);
+  const yoke = add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.08, 24), M.red), monitor);
+  yoke.position.set(0.4, DECK + 0.09, 0);
+  const elbow = add(new THREE.Mesh(new THREE.SphereGeometry(0.042, 24, 16), M.red), monitor);
+  elbow.position.set(0.4, DECK + 0.135, 0);
+  const barrel = new THREE.Group();
+  barrel.position.copy(elbow.position);
+  barrel.rotation.z = THREE.MathUtils.degToRad(18);
+  monitor.add(barrel);
+  const pipe = add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.26, 24), M.red), barrel);
+  pipe.rotation.z = -Math.PI / 2; pipe.position.x = 0.13;
+  const ring = add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 24), M.white), barrel);
+  ring.rotation.z = -Math.PI / 2; ring.position.x = 0.07;
+  const nozzle = add(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.024, 0.07, 24), M.black), barrel);
+  nozzle.rotation.z = -Math.PI / 2; nozzle.position.x = 0.29;
+  const hose = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.4, DECK + 0.03, -0.07), new THREE.Vector3(0.3, DECK + 0.03, -0.16),
+    new THREE.Vector3(0.1, DECK + 0.025, -0.2), new THREE.Vector3(-0.2, DECK + 0.025, -0.2),
+  ]);
+  add(new THREE.Mesh(new THREE.TubeGeometry(hose, 40, 0.018, 12), M.white), monitor);
+}
+
+// ---------- interaction ----------
+const state = { rotate: !reduceMotion, beacons: true, drive: false, trackOffset: 0 };
+function toggle(id, key, fn) {
+  const b = document.getElementById(id);
+  const sync = () => b.setAttribute("aria-pressed", String(state[key]));
+  sync();
+  b.addEventListener("click", () => { state[key] = !state[key]; sync(); fn?.(state[key]); });
+}
+toggle("t-rotate", "rotate", (on) => (controls.autoRotate = on));
+toggle("t-beacons", "beacons");
+toggle("t-drive", "drive");
+state.monitor = false;
+toggle("t-monitor", "monitor", (on) => (monitor.visible = on));
+
+const views = {
+  iso: [2.3, 1.45, 2.05], top: [0.001, 3.2, 0.001], side: [0, 0.45, 2.9], front: [2.9, 0.5, 0],
+};
+let tween = null;
+document.querySelectorAll("[data-view]").forEach((b) =>
+  b.addEventListener("click", () => {
+    state.rotate = false; controls.autoRotate = false;
+    document.getElementById("t-rotate").setAttribute("aria-pressed", "false");
+    tween = { from: camera.position.clone(), to: new THREE.Vector3(...views[b.dataset.view]), t: reduceMotion ? 1 : 0 };
+  })
+);
+
+const dlBtn = document.getElementById("dl");
+let framed = true;
+try { framed = window.self !== window.top; } catch { framed = true; }
+dlBtn.hidden = framed; // the artifact viewer blocks downloads; the repo copy offers it
+
+function exportScene() {
+  const root = robot.clone(true);
+  const lights = [];
+  root.traverse((o) => { if (o.isLight) lights.push(o); });
+  lights.forEach((l) => l.parent.remove(l));
+  const inst = [];
+  root.traverse((o) => { if (o.isInstancedMesh) inst.push(o); });
+  for (const im of inst) {
+    const g = new THREE.Group();
+    g.name = im.name;
+    g.position.copy(im.position); g.quaternion.copy(im.quaternion); g.scale.copy(im.scale);
+    for (let i = 0; i < im.count; i++) {
+      const m = new THREE.Mesh(im.geometry, im.material);
+      im.getMatrixAt(i, _m);
+      _m.decompose(m.position, m.quaternion, m.scale);
+      g.add(m);
+    }
+    im.parent.add(g); im.parent.remove(im);
+  }
+  return new Promise((res, rej) => new GLTFExporter().parse(root, res, rej, { binary: true }));
+}
+window.exportGLB = exportScene;
+dlBtn.addEventListener("click", async () => {
+  const buf = await exportScene();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "model/gltf-binary" }));
+  a.download = "fire-robot-s21.glb";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+// ---------- loop ----------
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w / h < 0.8 ? 55 : 35;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt * 1.6);
+    const k = 1 - Math.pow(1 - tween.t, 3);
+    camera.position.lerpVectors(tween.from, tween.to, k);
+    controls.target.set(0, 0.22, 0);
+    if (tween.t >= 1) tween = null;
+  }
+  if (state.drive) {
+    const v = 0.35;
+    state.trackOffset -= v * dt;
+    layoutTracks(state.trackOffset);
+    for (const s of spinners) s.g.rotation.z -= (v / s.r) * dt;
+  }
+  for (const b of beacons) {
+    const on = state.beacons ? (reduceMotion ? 1 : Math.max(0, Math.sin(t * 7 + b.phase))) : 0;
+    b.mat.emissiveIntensity = 0.1 + on * 2.2;
+    b.light.intensity = on * 0.6;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+window.__ready = true;
+</script>
+</body>
+</html>
